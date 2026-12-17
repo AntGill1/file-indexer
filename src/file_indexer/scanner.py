@@ -1,5 +1,6 @@
 from pathlib import Path
 from datetime import datetime
+from file_indexer.models import FileMetadata
 
 
 class FileScanner:
@@ -25,14 +26,3 @@ class FileScanner:
                           continue
                      results.append(self.get_metadata(file_path))
         return results
-
-    
-
-
-class FileMetadata:
-    def __init__(self, name, extension, size, modified_date, path):
-            self.name = name
-            self.extension = extension
-            self.size = size
-            self.modified_date = modified_date
-            self.path = path
