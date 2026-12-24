@@ -616,6 +616,121 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(result.size, 100)
         self.assertEqual(result.path, metadata.path)
 
+    def test_sync_removes_deleted_files(self):
+        metadata = self.create_test_metadata()
+        metadata2 = self.create_test_metadata(
+            "example.txt", ".txt", 250, None, "C:/test/example.txt"
+        )
+        metadata3 = self.create_test_metadata(
+            "prototype.py", ".py", 1000, None, "C:/test/prototype.py"
+        )
+
+        self.db.insert_metadata([metadata, metadata2, metadata3])
+
+        scanned = [metadata, metadata2]
+
+        self.db.sync_metadata(Path("C:/test"), scanned, 0, False)
+
+        result = self.db.get_metadata()
+        result_path = [item.path for item in result]
+
+        self.assertEqual(len(result), 2)
+        self.assertIn(metadata.path, result_path)
+        self.assertIn(metadata2.path, result_path)
+        self.assertNotIn(metadata3.path, result_path)
+
+    def test_sync_preserves_other_directories(self):
+        metadata = self.create_test_metadata()
+        metadata2 = self.create_test_metadata(
+            "example.txt", ".txt", 250, None, "C:/test/example.txt"
+        )
+        metadata3 = self.create_test_metadata(
+            "prototype.py", ".py", 1000, None, "D:/program/prototype.py"
+        )
+
+        self.db.insert_metadata([metadata, metadata2, metadata3])
+
+        scanned = [metadata, metadata2]
+
+        self.db.sync_metadata(Path("C:/test"), scanned, 0, False)
+
+        result = self.db.get_metadata()
+        result_path = [item.path for item in result]
+
+        self.assertEqual(len(result), 3)
+        self.assertIn(metadata.path, result_path)
+        self.assertIn(metadata2.path, result_path)
+        self.assertIn(metadata3.path, result_path)
+
+    def test_sync_skipped_files(self):
+        metadata = self.create_test_metadata()
+        metadata2 = self.create_test_metadata(
+            "example.txt", ".txt", 250, None, "C:/test/example.txt"
+        )
+        metadata3 = self.create_test_metadata(
+            "prototype.py", ".py", 1000, None, "C:/test/prototype.py"
+        )
+
+        self.db.insert_metadata([metadata, metadata2, metadata3])
+
+        scanned = [metadata, metadata2]
+
+        self.db.sync_metadata(Path("C:/test"), scanned, 1, False)
+
+        result = self.db.get_metadata()
+        result_path = [item.path for item in result]
+
+        self.assertEqual(len(result), 3)
+        self.assertIn(metadata.path, result_path)
+        self.assertIn(metadata2.path, result_path)
+        self.assertIn(metadata3.path, result_path)
+
+    def test_sync_directory_errors(self):
+        metadata = self.create_test_metadata()
+        metadata2 = self.create_test_metadata(
+            "example.txt", ".txt", 250, None, "C:/test/example.txt"
+        )
+        metadata3 = self.create_test_metadata(
+            "prototype.py", ".py", 1000, None, "C:/test/prototype.py"
+        )
+
+        self.db.insert_metadata([metadata, metadata2, metadata3])
+
+        scanned = [metadata, metadata2]
+
+        self.db.sync_metadata(Path("C:/test"), scanned, 0, True)
+
+        result = self.db.get_metadata()
+        result_path = [item.path for item in result]
+
+        self.assertEqual(len(result), 3)
+        self.assertIn(metadata.path, result_path)
+        self.assertIn(metadata2.path, result_path)
+        self.assertIn(metadata3.path, result_path)
+
+    def test_sync_empty_directory(self):
+        metadata = self.create_test_metadata()
+        metadata2 = self.create_test_metadata(
+            "example.txt", ".txt", 250, None, "C:/test/example.txt"
+        )
+        metadata3 = self.create_test_metadata(
+            "prototype.py", ".py", 1000, None, "C:/test/prototype.py"
+        )
+
+        self.db.insert_metadata([metadata, metadata2, metadata3])
+
+        scanned = []
+
+        self.db.sync_metadata("C:/test", scanned, 0, False)
+
+        result = self.db.get_metadata()
+        result_path = [item.path for item in result]
+
+        self.assertEqual(len(result), 0)
+        self.assertNotIn(metadata.path, result_path)
+        self.assertNotIn(metadata2.path, result_path)
+        self.assertNotIn(metadata3.path, result_path)
+
     def test_clear_database(self):
         metadata = self.create_test_metadata()
         metadata2 = self.create_test_metadata(
