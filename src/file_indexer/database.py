@@ -16,35 +16,39 @@ class Database:
                 name TEXT NOT NULL,
                 extension TEXT NOT NULL,
                 size INTEGER,
-                modified_date TEXT,
+                modified_date TEXT NOT NULL,
                 path TEXT NOT NULL PRIMARY KEY
             )
         """)
         self.commit()
 
     def insert_metadata(self, results):
-        self.cursor.executemany(
-            """
-            INSERT INTO metadata (name, extension, size, modified_date, path)
-            VALUES (?,?,?,?,?)
-            ON CONFLICT(path) DO UPDATE SET
-                name = excluded.name,
-                extension = excluded.extension,
-                size = excluded.size,
-                modified_date = excluded.modified_date
-            """,
-            [
-                (
-                    metadata.name,
-                    metadata.extension,
-                    metadata.size,
-                    metadata.modified_date.isoformat(),
-                    str(metadata.path),
-                )
-                for metadata in results
-            ],
-        )
-        self.commit()
+        try:
+            self.cursor.executemany(
+                """
+                INSERT INTO metadata (name, extension, size, modified_date, path)
+                VALUES (?,?,?,?,?)
+                ON CONFLICT(path) DO UPDATE SET
+                    name = excluded.name,
+                    extension = excluded.extension,
+                    size = excluded.size,
+                    modified_date = excluded.modified_date
+                """,
+                [
+                    (
+                        metadata.name,
+                        metadata.extension,
+                        metadata.size,
+                        metadata.modified_date.isoformat(),
+                        str(metadata.path),
+                    )
+                    for metadata in results
+                ],
+            )
+            self.commit()
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
 
     # Retrieving
     def get_metadata(self):
@@ -134,40 +138,51 @@ class Database:
 
     # Managing
     def update_metadata(self, metadata):
-        query = """
-                UPDATE metadata
-                SET name = ?, extension = ?, size = ?, modified_date = ?
-                WHERE path = ?
-                """
-        self.cursor.execute(
-            query,
-            (
-                metadata.name,
-                metadata.extension,
-                metadata.size,
-                metadata.modified_date.isoformat(),
-                str(metadata.path),
-            ),
-        )
+        try:
+            query = """
+                    UPDATE metadata
+                    SET name = ?, extension = ?, size = ?, modified_date = ?
+                    WHERE path = ?
+                    """
+            self.cursor.execute(
+                query,
+                (
+                    metadata.name,
+                    metadata.extension,
+                    metadata.size,
+                    metadata.modified_date.isoformat(),
+                    str(metadata.path),
+                ),
+            )
 
-        self.commit()
+            self.commit()
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
 
     def delete_metadata(self, metadata):
+        try:
+            query = """
+                    DELETE FROM metadata
+                    WHERE path = ?
+                    """
+            self.cursor.execute(query, (str(metadata.path),))
 
-        query = """
-                DELETE FROM metadata
-                WHERE path = ?
-                """
-        self.cursor.execute(query, (str(metadata.path),))
-
-        self.commit()
+            self.commit()
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
 
     def clear_database(self):
-        query = "DELETE FROM metadata"
+        try:
+            query = "DELETE FROM metadata"
 
-        self.cursor.execute(query)
+            self.cursor.execute(query)
 
-        self.commit()
+            self.commit()
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
 
     def _convert_to_metadata(self, results):
         all_results = []
@@ -182,6 +197,20 @@ class Database:
             all_results.append(fmd)
 
         return all_results
+
+    def sync_metadata(self, directory, scanned_files, skipped_files, scan_errors):
+        directory = Path(directory).resolve()
+        results = self.get_metadata()
+        scanned_paths = {metadata.path.resolve() for metadata in scanned_files}
+
+        if skipped_files > 0 or scan_errors:
+            return
+
+        for result in results:
+            if result.path.resolve().is_relative_to(directory):
+                if result.path.resolve() not in scanned_paths:
+
+                    self.delete_metadata(result)
 
     def commit(self):
         self.conn.commit()
